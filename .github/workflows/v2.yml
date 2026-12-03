@@ -1,0 +1,47 @@
+name: APK v2
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Dezipper le zip le plus recent
+        shell: bash
+        run: |
+          Z=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "Zip utilise : $Z"
+          unzip -q -o "$Z"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Licences Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compiler
+        shell: bash
+        working-directory: ZoneTicks
+        run: gradle assembleDebug --no-daemon 2>&1 | tee ../build.log
+      - run: cp ZoneTicks/app/build/outputs/apk/debug/app-debug.apk ZoneTicks.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_id }}
+          name: Zone Ticks
+          files: ZoneTicks.apk
+          make_latest: true
+      - name: Journal en cas d'erreur
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: log-${{ github.run_id }}
+          prerelease: true
+          make_latest: false
+          files: build.log
